@@ -1,0 +1,51 @@
+name: ELISA Analyzer portable builds
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: python -m pip install -r requirements-build.txt
+      - run: python -m unittest discover -v
+      - run: python launcher.py --self-test
+      - run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name ELISA-Analyzer --add-data "index.html:." launcher.py
+      - shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/ELISA-Analyzer.exe" -ArgumentList "--self-test" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          Compress-Archive -Path dist/ELISA-Analyzer.exe,USER_GUIDE.md -DestinationPath ELISA-Analyzer-v0.4.0-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ELISA-Analyzer-Windows-x64
+          path: ELISA-Analyzer-v0.4.0-Windows-x64.zip
+          if-no-files-found: error
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: arm64
+      - run: python -m pip install -r requirements-build.txt
+      - run: python -m unittest discover -v
+      - run: python launcher.py --self-test
+      - run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name ELISA-Analyzer --target-arch arm64 --osx-bundle-identifier org.elisa.analyzer --add-data 'index.html:.' launcher.py
+      - run: |
+          dist/ELISA-Analyzer.app/Contents/MacOS/ELISA-Analyzer --self-test
+          mkdir -p release
+          cp -R dist/ELISA-Analyzer.app release/
+          cp USER_GUIDE.md release/
+          ditto -c -k --sequesterRsrc release ELISA-Analyzer-v0.4.0-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ELISA-Analyzer-macOS-arm64
+          path: ELISA-Analyzer-v0.4.0-macOS-arm64.zip
+          if-no-files-found: error
